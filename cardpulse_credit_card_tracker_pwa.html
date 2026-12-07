@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en" class="antialiased">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>CardPulse — Personal Credit Card Tracker</title>
+
+  <!-- PWA & Mobile App Meta Tags -->
+  <meta name="theme-color" content="#0f172a" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CardPulse" />
+  <meta name="description" content="Offline-first personal credit card balance, statement, and due date tracker." />
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Chart.js for Insights -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* Smooth custom scrollbar and subtle transitions */
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom modal backdrop animation */
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes slideUp {
+      from { transform: translateY(16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    .animate-slide-up {
+      animation: slideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    /* Hide number input spinners cleanly */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen pb-28 transition-colors duration-200">
+
+  <!-- Toast Notification Banner (Replaces alert/confirm) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-sm shadow-indigo-500/25">
+          <i data-lucide="credit-card" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight leading-none">CardPulse</h1>
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
+            <span id="offline-indicator" class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span id="offline-label">Local & Offline Ready</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <!-- Install PWA Button (shown when browser triggers beforeinstallprompt) -->
+        <button id="btn-install-pwa" onclick="promptPwaInstall()" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>Install App</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button onclick="toggleTheme()" aria-label="Toggle Dark Mode" class="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i id="theme-icon-sun" data-lucide="sun" class="w-5 h-5 hidden dark:block"></i>
+          <i id="theme-icon-moon" data-lucide="moon" class="w-5 h-5 block dark:hidden"></i>
+        </button>
+
+        <!-- Data & Backup Menu Button -->
+        <button onclick="openDataModal()" aria-label="Data & Backup Settings" class="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition relative">
+          <i data-lucide="database" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+
+    <!-- Sample Data Banner (Visible only when sample data is active) -->
+    <div id="sample-banner" class="hidden rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-start sm:items-center gap-3">
+        <div class="p-2 rounded-xl bg-indigo-100 dark:bg-indigo-900/80 text-indigo-600 dark:text-indigo-300 shrink-0 mt-0.5 sm:mt-0">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </div>
+        <p class="text-xs sm:text-sm text-indigo-950 dark:text-indigo-100">
+          <span class="font-semibold">Sample cards loaded.</span> Explore how tracking works or clear them to add your own cards.
+        </p>
+      </div>
+      <button onclick="clearSampleData()" class="self-end sm:self-auto shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+        Clear Sample Data
+      </button>
+    </div>
+
+    <!-- Top Summary Dashboard -->
+    <section aria-label="Account Summary" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+        <!-- Total Current Balance -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span>Total Current Balance</span>
+            <i data-lucide="wallet" class="w-4 h-4 text-indigo-500"></i>
+          </div>
+          <div id="summary-current-balance" class="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white">
+            $0.00
+          </div>
+          <p id="summary-card-count" class="mt-1 text-xs text-slate-500 dark:text-slate-400">0 active cards</p>
+        </div>
+
+        <!-- Total Statement Balance -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span>Total Statement Balance</span>
+            <i data-lucide="file-text" class="w-4 h-4 text-amber-500"></i>
+          </div>
+          <div id="summary-statement-balance" class="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white">
+            $0.00
+          </div>
+          <p id="summary-next-due" class="mt-1 text-xs text-slate-500 dark:text-slate-400">No upcoming due dates</p>
+        </div>
+
+        <!-- Total Credit Limit & Available -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span>Total Credit Limit</span>
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
+          </div>
+          <div id="summary-credit-limit" class="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white">
+            $0.00
+          </div>
+          <p id="summary-available-credit" class="mt-1 text-xs text-slate-500 dark:text-slate-400">$0.00 available</p>
+        </div>
+      </div>
+
+      <!-- Overall Utilization Progress Bar -->
+      <div class="mt-5 pt-5 border-t border-slate-100 dark:border-slate-800">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">Overall Credit Utilization</span>
+            <span id="utilization-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+              Excellent
+            </span>
+          </div>
+          <span id="summary-utilization-pct" class="text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+            0.0%
+          </span>
+        </div>
+
+        <!-- Bar Track with 10% & 30% Markers -->
+        <div class="relative w-full h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+          <div id="summary-utilization-bar" class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width: 0%"></div>
+          <!-- 10% Ideal Marker -->
+          <div class="absolute top-0 bottom-0 left-[10%] w-0.5 bg-slate-400/50 dark:bg-slate-500/50" title="10% Ideal Benchmark"></div>
+          <!-- 30% Recommended Limit Marker -->
+          <div class="absolute top-0 bottom-0 left-[30%] w-0.5 bg-slate-400/70 dark:bg-slate-500/70" title="30% Recommended Cap"></div>
+        </div>
+        <div class="flex justify-between text-[10px] font-medium text-slate-400 dark:text-slate-500 mt-1.5">
+          <span>0%</span>
+          <span class="pl-4">10% Ideal</span>
+          <span>30% Cap</span>
+          <span>100%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs: Cards List vs Visual Insights -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <!-- Segmented View Toggle -->
+      <div class="inline-flex p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 self-start">
+        <button id="tab-cards" onclick="switchTab('cards')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm transition">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+          <span>My Cards</span>
+          <span id="tab-card-badge" class="ml-0.5 px-1.5 py-0.2 rounded-md text-xs bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">0</span>
+        </button>
+        <button id="tab-insights" onclick="switchTab('insights')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+          <i data-lucide="pie-chart" class="w-4 h-4"></i>
+          <span>Insights</span>
+        </button>
+      </div>
+
+      <!-- Sort Control (Visible on Cards Tab) -->
+      <div id="sort-controls" class="flex items-center gap-2 self-start sm:self-auto">
+        <label for="sort-select" class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">Sort by:</label>
+        <select id="sort-select" onchange="handleSortChange(this.value)" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="dueDate">Upcoming Due Date</option>
+          <option value="currentBalance">Current Balance (High → Low)</option>
+          <option value="statementBalance">Statement Balance (High → Low)</option>
+          <option value="utilization">Utilization % (High → Low)</option>
+          <option value="nickname">Nickname (A → Z)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- VIEW 1: Credit Cards List -->
+    <section id="view-cards" class="space-y-4">
+      <div id="cards-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Cards rendered dynamically via JS -->
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="hidden rounded-3xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+        <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-4">
+          <i data-lucide="credit-card" class="w-7 h-7"></i>
+        </div>
+        <h3 class="text-lg font-bold text-slate-900 dark:text-white">No credit cards yet</h3>
+        <p class="text-sm text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1.5">
+          Add your first card to track current balances, statement amounts, utilization, and payment due dates offline.
+        </p>
+        <button onclick="openCardModal()" class="mt-5 inline-flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Add Your First Card</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- VIEW 2: Visual Charts & Insights -->
+    <section id="view-insights" class="hidden space-y-5">
+      <div id="insights-empty" class="hidden rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center">
+        <p class="text-sm text-slate-500 dark:text-slate-400">Add at least one credit card to view balance breakdowns and utilization benchmarks.</p>
+      </div>
+
+      <div id="insights-charts-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Chart 1: Current Balance Breakdown by Card -->
+        <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 dark:text-white">Balance Breakdown</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Current vs. Statement balance per card</p>
+            </div>
+            <span class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <!-- Fixed height container prevents Chart.js vertical expansion loops -->
+          <div class="relative w-full h-64">
+            <canvas id="balanceChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Utilization % vs 10% & 30% Benchmarks -->
+        <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 dark:text-white">Utilization vs. Benchmarks</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Individual card utilization against 10% & 30% targets</p>
+            </div>
+            <span class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <i data-lucide="gauge" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <!-- Fixed height container prevents Chart.js vertical expansion loops -->
+          <div class="relative w-full h-64">
+            <canvas id="utilizationChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Action Button (FAB) for Adding a Card -->
+  <button onclick="openCardModal()" aria-label="Add Credit Card" class="fixed bottom-6 right-6 z-30 flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition">
+    <i data-lucide="plus" class="w-5 h-5"></i>
+    <span>Add Card</span>
+  </button>
+
+  <!-- MODAL 1: Add / Edit Full Card Details -->
+  <div id="card-modal" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+    <div class="bg-white dark:bg-slate-900 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[92vh] overflow-y-auto animate-slide-up">
+      <div class="sticky top-0 z-10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h2 id="card-modal-title" class="text-lg font-bold text-slate-900 dark:text-white">Add Credit Card</h2>
+        <button onclick="closeCardModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="card-form" onsubmit="saveCardForm(event)" class="p-6 space-y-4">
+        <input type="hidden" id="field-id" />
+
+        <!-- Card Nickname & Last 4 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label for="field-nickname" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Card Nickname <span class="text-rose-500">*</span>
+            </label>
+            <input type="text" id="field-nickname" required maxlength="36" placeholder="e.g. Chase Sapphire Preferred" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="field-last4" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Last 4 Digits
+            </label>
+            <input type="text" id="field-last4" maxlength="4" pattern="[0-9]{0,4}" inputmode="numeric" placeholder="4821" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Issuer / Accent Color Selector -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Card Accent Theme</label>
+          <div id="color-picker-grid" class="grid grid-cols-6 gap-2.5">
+            <!-- Rendered by JS -->
+          </div>
+          <input type="hidden" id="field-color" value="indigo" />
+        </div>
+
+        <!-- Current Balance, Statement Balance, Credit Limit -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="field-current-balance" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Current Balance ($) <span class="text-rose-500">*</span>
+            </label>
+            <input type="number" id="field-current-balance" required step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="field-statement-balance" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Statement Bal ($) <span class="text-rose-500">*</span>
+            </label>
+            <input type="number" id="field-statement-balance" required step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="field-credit-limit" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Credit Limit ($) <span class="text-rose-500">*</span>
+            </label>
+            <input type="number" id="field-credit-limit" required step="1" min="1" inputmode="decimal" placeholder="5000" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Payment Due Date & Optional Closing Date -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="field-due-date" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Payment Due Date <span class="text-rose-500">*</span>
+            </label>
+            <input type="date" id="field-due-date" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="field-closing-date" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Statement Closing Date <span class="text-slate-400 font-normal">(Opt.)</span>
+            </label>
+            <input type="date" id="field-closing-date" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Form Actions -->
+        <div class="pt-3 flex items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" id="btn-delete-card" onclick="requestDeleteCard()" class="hidden px-4 py-2.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">
+            Delete Card
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeCardModal()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              Cancel
+            </button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              Save Card
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Quick Update Balances & Due Date (Monthly 5-second workflow) -->
+  <div id="quick-modal" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+    <div class="bg-white dark:bg-slate-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl animate-slide-up">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Quick Update</span>
+          <h2 id="quick-modal-title" class="text-base font-bold text-slate-900 dark:text-white">Card Name</h2>
+        </div>
+        <button onclick="closeQuickModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="saveQuickUpdate(event)" class="p-6 space-y-4">
+        <input type="hidden" id="quick-field-id" />
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="quick-current-balance" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Current Balance ($)
+            </label>
+            <input type="number" id="quick-current-balance" required step="0.01" min="0" inputmode="decimal" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="quick-statement-balance" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Statement Bal ($)
+            </label>
+            <input type="number" id="quick-statement-balance" required step="0.01" min="0" inputmode="decimal" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="quick-due-date" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Next Payment Due Date
+            </label>
+            <button type="button" onclick="bumpDueDateOneMonth()" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+              +1 Month
+            </button>
+          </div>
+          <input type="date" id="quick-due-date" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeQuickModal()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Cancel
+          </button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+            Update Card
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Data Backup, Restore & PWA Info -->
+  <div id="data-modal" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+    <div class="bg-white dark:bg-slate-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl animate-slide-up">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-lg font-bold text-slate-900 dark:text-white">Data & Backup</h2>
+        <button onclick="closeDataModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+          <p class="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-emerald-500"></i>
+            100% Private Local Storage
+          </p>
+          <p>Your card numbers, balances, and dates never leave this device. Export a JSON backup periodically so you never lose your records.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Export JSON -->
+          <button onclick="exportJsonBackup()" class="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Export JSON</span>
+          </button>
+
+          <!-- Import JSON -->
+          <label class="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 cursor-pointer transition">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>Import JSON</span>
+            <input type="file" id="import-file-input" accept=".json,application/json" onchange="importJsonBackup(event)" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Android Install Tip -->
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Install on Android / Mobile</h3>
+          <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            Open this page in Chrome on Android, tap the <span class="font-semibold text-slate-800 dark:text-slate-200">⋮ menu</span>, and select <span class="font-semibold text-slate-800 dark:text-slate-200">"Add to Home screen"</span> or <span class="font-semibold text-slate-800 dark:text-slate-200">"Install app"</span> for offline access.
+          </p>
+        </div>
+
+        <!-- Reset All Data with Inline Confirmation -->
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <span class="text-xs text-slate-500 dark:text-slate-400">Clear all stored cards</span>
+          <button id="btn-reset-all" onclick="handleResetAllClick()" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-950 transition">
+            Reset All Data
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Custom Delete Confirmation (Replaces browser confirm()) -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 animate-slide-up">
+      <div class="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-4">
+        <i data-lucide="trash-2" class="w-5 h-5"></i>
+      </div>
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">Remove this card?</h3>
+      <p id="confirm-modal-text" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1.5">
+        This will permanently remove the card and its balance tracking from this device.
+      </p>
+      <div class="mt-5 flex items-center justify-end gap-2">
+        <button onclick="closeConfirmModal()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          Keep Card
+        </button>
+        <button onclick="executeDeleteCard()" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">
+          Delete Card
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       1. STATE, CONSTANTS & COLOR THEMES
+       ========================================================================== */
+    const STORAGE_KEY = 'cardpulse_cards_v1';
+    const SAMPLE_FLAG_KEY = 'cardpulse_is_sample_v1';
+    const THEME_KEY = 'cardpulse_theme_v1';
+    const SORT_KEY = 'cardpulse_sort_v1';
+
+    const CARD_THEMES = {
+      indigo:  { name: 'Sapphire Blue',   bar: 'bg-indigo-600',  badge: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300', hex: '#4f46e5' },
+      emerald: { name: 'Emerald Cash',    bar: 'bg-emerald-600', badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300', hex: '#059669' },
+      amber:   { name: 'Gold Rewards',    bar: 'bg-amber-500',   badge: 'bg-amber-50 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300', hex: '#f59e0b' },
+      rose:    { name: 'Crimson Ruby',    bar: 'bg-rose-600',    badge: 'bg-rose-50 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300', hex: '#e11d48' },
+      violet:  { name: 'Amethyst Plum',   bar: 'bg-violet-600',  badge: 'bg-violet-50 text-violet-700 dark:bg-violet-950/80 dark:text-violet-300', hex: '#7c3aed' },
+      slate:   { name: 'Obsidian Metal',  bar: 'bg-slate-700',   badge: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200', hex: '#334155' }
+    };
+
+    let cards = [];
+    let isSampleData = false;
+    let currentSort = 'dueDate';
+    let currentTab = 'cards';
+    let pendingDeleteId = null;
+    let resetConfirmStep = false;
+    let balanceChartInstance = null;
+    let utilizationChartInstance = null;
+    let deferredInstallPrompt = null;
+
+    /* ==========================================================================
+       2. INITIALIZATION & SAMPLE DATA SEEDING
+       ========================================================================== */
+    function getRelativeDateISO(daysOffset) {
+      const d = new Date();
+      d.setDate(d.getDate() + daysOffset);
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    function createSampleCards() {
+      return [
+        {
+          id: 'sample-1',
+          nickname: 'Chase Sapphire Preferred',
+          last4: '4829',
+          color: 'indigo',
+          currentBalance: 1420.50,
+          statementBalance: 1180.00,
+          creditLimit: 12000,
+          closingDate: getRelativeDateISO(-18),
+          dueDate: getRelativeDateISO(4) // Due in 4 days
+        },
+        {
+          id: 'sample-2',
+          nickname: 'Amex Blue Cash Everyday',
+          last4: '1004',
+          color: 'emerald',
+          currentBalance: 412.80,
+          statementBalance: 412.80,
+          creditLimit: 8500,
+          closingDate: getRelativeDateISO(-10),
+          dueDate: getRelativeDateISO(12) // Due in 12 days
+        },
+        {
+          id: 'sample-3',
+          nickname: 'Capital One Venture X',
+          last4: '9310',
+          color: 'slate',
+          currentBalance: 3890.00,
+          statementBalance: 2950.25,
+          creditLimit: 10000,
+          closingDate: getRelativeDateISO(-4),
+          dueDate: getRelativeDateISO(21) // Due in 21 days
+        }
+      ];
+    }
+
+    function loadState() {
+      try {
+        const rawCards = localStorage.getItem(STORAGE_KEY);
+        const savedSort = localStorage.getItem(SORT_KEY);
+        if (savedSort) {
+          currentSort = savedSort;
+          document.getElementById('sort-select').value = currentSort;
+        }
+
+        if (rawCards === null) {
+          // First visit ever: pre-populate realistic sample cards
+          cards = createSampleCards();
+          isSampleData = true;
+          saveState();
+        } else {
+          cards = JSON.parse(rawCards) || [];
+          isSampleData = localStorage.getItem(SAMPLE_FLAG_KEY) === 'true';
+        }
+      } catch (err) {
+        console.error('Failed to read localStorage:', err);
+        cards = [];
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+        localStorage.setItem(SAMPLE_FLAG_KEY, String(isSampleData));
+      } catch (err) {
+        showToast('Could not save to local storage.', 'error');
+      }
+    }
+
+    function clearSampleData() {
+      cards = [];
+      isSampleData = false;
+      saveState();
+      renderAll();
+      showToast('Sample cards cleared. Ready for your cards!');
+    }
+
+    /* ==========================================================================
+       3. FORMATTING & DATE HELPERS
+       ========================================================================== */
+    const currencyFormatter = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+
+    function formatMoney(amount) {
+      return currencyFormatter.format(Number(amount) || 0);
+    }
+
+    function parseLocalDate(isoDateStr) {
+      if (!isoDateStr) return null;
+      const [y, m, d] = isoDateStr.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function getDueCountdownInfo(dueDateStr) {
+      const due = parseLocalDate(dueDateStr);
+      if (!due) return { label: 'No due date', daysDiff: 9999, badgeClass: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400', formattedDate: '—' };
+
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffMs = due.getTime() - today.getTime();
+      const daysDiff = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+      const formattedDate = due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+      if (daysDiff < 0) {
+        const overdueDays = Math.abs(daysDiff);
+        return {
+          label: overdueDays === 1 ? 'Overdue by 1 day' : `Overdue by ${overdueDays} days`,
+          daysDiff,
+          formattedDate,
+          badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
+        };
+      }
+      if (daysDiff === 0) {
+        return {
+          label: 'Due Today',
+          daysDiff,
+          formattedDate,
+          badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
+        };
+      }
+      if (daysDiff <= 5) {
+        return {
+          label: daysDiff === 1 ? 'Due Tomorrow' : `Due in ${daysDiff} days`,
+          daysDiff,
+          formattedDate,
+          badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80'
+        };
+      }
+      return {
+        label: `Due in ${daysDiff} days`,
+        daysDiff,
+        formattedDate,
+        badgeClass: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+      };
+    }
+
+    function getUtilizationStyle(pct) {
+      if (pct <= 10) {
+        return { bar: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400', badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300', status: 'Excellent (≤10%)' };
+      }
+      if (pct <= 30) {
+        return { bar: 'bg-indigo-500', text: 'text-indigo-600 dark:text-indigo-400', badge: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300', status: 'Good (≤30%)' };
+      }
+      if (pct <= 50) {
+        return { bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300', status: 'Moderate (>30%)' };
+      }
+      return { bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400', badge: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300', status: 'High (>50%)' };
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    /* ==========================================================================
+       4. RENDERING SUMMARY, CARDS & CHARTS
+       ========================================================================== */
+    function getSortedCards() {
+      const copy = [...cards];
+      copy.sort((a, b) => {
+        if (currentSort === 'dueDate') {
+          return (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31');
+        }
+        if (currentSort === 'currentBalance') {
+          return (Number(b.currentBalance) || 0) - (Number(a.currentBalance) || 0);
+        }
+        if (currentSort === 'statementBalance') {
+          return (Number(b.statementBalance) || 0) - (Number(a.statementBalance) || 0);
+        }
+        if (currentSort === 'utilization') {
+          const uA = a.creditLimit > 0 ? a.currentBalance / a.creditLimit : 0;
+          const uB = b.creditLimit > 0 ? b.currentBalance / b.creditLimit : 0;
+          return uB - uA;
+        }
+        if (currentSort === 'nickname') {
+          return a.nickname.localeCompare(b.nickname);
+        }
+        return 0;
+      });
+      return copy;
+    }
+
+    function renderSummary() {
+      const totalCurrent = cards.reduce((sum, c) => sum + (Number(c.currentBalance) || 0), 0);
+      const totalStatement = cards.reduce((sum, c) => sum + (Number(c.statementBalance) || 0), 0);
+      const totalLimit = cards.reduce((sum, c) => sum + (Number(c.creditLimit) || 0), 0);
+      const availableCredit = Math.max(0, totalLimit - totalCurrent);
+      const utilPct = totalLimit > 0 ? (totalCurrent / totalLimit) * 100 : 0;
+
+      document.getElementById('summary-current-balance').textContent = formatMoney(totalCurrent);
+      document.getElementById('summary-statement-balance').textContent = formatMoney(totalStatement);
+      document.getElementById('summary-credit-limit').textContent = formatMoney(totalLimit);
+      document.getElementById('summary-available-credit').textContent = `${formatMoney(availableCredit)} available`;
+      document.getElementById('summary-card-count').textContent = `${cards.length} active ${cards.length === 1 ? 'card' : 'cards'}`;
+      document.getElementById('tab-card-badge').textContent = cards.length;
+
+      // Next upcoming due date
+      if (cards.length > 0) {
+        const byDue = [...cards].sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+        const nextCard = byDue[0];
+        const dueInfo = getDueCountdownInfo(nextCard.dueDate);
+        document.getElementById('summary-next-due').textContent = `Next: ${nextCard.nickname} (${dueInfo.formattedDate})`;
+      } else {
+        document.getElementById('summary-next-due').textContent = 'No upcoming due dates';
+      }
+
+      // Utilization bar & badge
+      const utilStyle = getUtilizationStyle(utilPct);
+      document.getElementById('summary-utilization-pct').textContent = `${utilPct.toFixed(1)}%`;
+      const barEl = document.getElementById('summary-utilization-bar');
+      barEl.style.width = `${Math.min(100, utilPct)}%`;
+      barEl.className = `h-full rounded-full transition-all duration-500 ${utilStyle.bar}`;
+
+      const badgeEl = document.getElementById('utilization-badge');
+      badgeEl.textContent = cards.length > 0 ? utilStyle.status : 'No Data';
+      badgeEl.className = `px-2 py-0.5 rounded-full text-[11px] font-semibold ${cards.length > 0 ? utilStyle.badge : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'}`;
+
+      // Toggle sample data banner
+      const sampleBanner = document.getElementById('sample-banner');
+      if (isSampleData && cards.length > 0) {
+        sampleBanner.classList.remove('hidden');
+      } else {
+        sampleBanner.classList.add('hidden');
+      }
+    }
+
+    function renderCardsList() {
+      const grid = document.getElementById('cards-grid');
+      const emptyState = document.getElementById('empty-state');
+
+      if (cards.length === 0) {
+        grid.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      const sorted = getSortedCards();
+
+      grid.innerHTML = sorted.map(card => {
+        const theme = CARD_THEMES[card.color] || CARD_THEMES.indigo;
+        const limit = Number(card.creditLimit) || 0;
+        const current = Number(card.currentBalance) || 0;
+        const statement = Number(card.statementBalance) || 0;
+        const utilPct = limit > 0 ? (current / limit) * 100 : 0;
+        const utilStyle = getUtilizationStyle(utilPct);
+        const dueInfo = getDueCountdownInfo(card.dueDate);
+
+        const closingStr = card.closingDate
+          ? `Closes ${parseLocalDate(card.closingDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+          : '';
+
+        return `
+          <article class="group relative rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all overflow-hidden flex flex-col justify-between">
+            <!-- Top Issuer Color Accent Strip -->
+            <div class="h-1.5 w-full ${theme.bar}"></div>
+
+            <div class="p-5">
+              <!-- Card Header: Nickname, Last 4 & Due Countdown Badge -->
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <h3 class="text-base font-bold text-slate-900 dark:text-white truncate">${escapeHtml(card.nickname)}</h3>
+                    ${card.last4 ? `<span class="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold ${theme.badge}">••${escapeHtml(card.last4)}</span>` : ''}
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-400"></i>
+                    <span>Due <strong class="font-semibold text-slate-700 dark:text-slate-200">${dueInfo.formattedDate}</strong></span>
+                    ${closingStr ? `<span class="text-slate-300 dark:text-slate-700">•</span><span>${closingStr}</span>` : ''}
+                  </p>
+                </div>
+
+                <!-- Countdown Pill -->
+                <span class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold tracking-tight ${dueInfo.badgeClass}">
+                  ${dueInfo.label}
+                </span>
+              </div>
+
+              <!-- Balances Grid -->
+              <div class="mt-4 grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800/80">
+                <div>
+                  <span class="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Current Balance</span>
+                  <span class="mt-0.5 block text-lg sm:text-xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
+                    ${formatMoney(current)}
+                  </span>
+                </div>
+                <div class="border-l border-slate-200/80 dark:border-slate-700/80 pl-3">
+                  <span class="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Statement Balance</span>
+                  <span class="mt-0.5 block text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                    ${formatMoney(statement)}
+                  </span>
+                </div>
+              </div>
+
+              <!-- Credit Limit & Utilization Bar -->
+              <div class="mt-4">
+                <div class="flex items-center justify-between text-xs mb-1.5">
+                  <span class="text-slate-500 dark:text-slate-400">
+                    Limit: <strong class="font-mono font-semibold text-slate-700 dark:text-slate-300">${formatMoney(limit)}</strong>
+                  </span>
+                  <span class="font-mono font-bold ${utilStyle.text}">
+                    ${utilPct.toFixed(1)}% used
+                  </span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div class="h-full rounded-full ${utilStyle.bar} transition-all duration-300" style="width: ${Math.min(100, utilPct)}%"></div>
+                </div>
+              </div>
+
+              <!-- Card Footer Quick Actions -->
+              <div class="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                <button onclick="openQuickModal('${card.id}')" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/80 text-indigo-700 dark:text-indigo-300 transition">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                  <span>Update Balances</span>
+                </button>
+                <button onclick="openCardModal('${card.id}')" aria-label="Edit ${escapeHtml(card.nickname)}" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                  <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                  <span>Edit</span>
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function renderCharts() {
+      const emptyBox = document.getElementById('insights-empty');
+      const chartsGrid = document.getElementById('insights-charts-grid');
+
+      if (cards.length === 0) {
+        emptyBox.classList.remove('hidden');
+        chartsGrid.classList.add('hidden');
+        return;
+      }
+
+      emptyBox.classList.add('hidden');
+      chartsGrid.classList.remove('hidden');
+
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#cbd5e1' : '#475569';
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.2)';
+
+      const sortedByBal = [...cards].sort((a, b) => b.currentBalance - a.currentBalance);
+      const labels = sortedByBal.map(c => c.nickname.length > 18 ? c.nickname.slice(0, 16) + '…' : c.nickname);
+      const currentData = sortedByBal.map(c => Number(c.currentBalance) || 0);
+      const statementData = sortedByBal.map(c => Number(c.statementBalance) || 0);
+      const utilData = sortedByBal.map(c => {
+        const lim = Number(c.creditLimit) || 0;
+        return lim > 0 ? Number(((c.currentBalance / lim) * 100).toFixed(1)) : 0;
+      });
+      const barColors = sortedByBal.map(c => (CARD_THEMES[c.color] || CARD_THEMES.indigo).hex);
+
+      // Destroy previous chart instances cleanly
+      if (balanceChartInstance) balanceChartInstance.destroy();
+      if (utilizationChartInstance) utilizationChartInstance.destroy();
+
+      // Chart 1: Current vs Statement Balance
+      const ctx1 = document.getElementById('balanceChart').getContext('2d');
+      balanceChartInstance = new Chart(ctx1, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Current Balance',
+              data: currentData,
+              backgroundColor: barColors,
+              borderRadius: 6,
+            },
+            {
+              label: 'Statement Balance',
+              data: statementData,
+              backgroundColor: isDark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(148, 163, 184, 0.45)',
+              borderRadius: 6,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: textColor, boxWidth: 12, font: { family: 'Inter', size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${formatMoney(ctx.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
+            y: {
+              ticks: {
+                color: textColor,
+                font: { size: 11 },
+                callback: (val) => '$' + val.toLocaleString()
+              },
+              grid: { color: gridColor }
+            }
+          }
+        }
+      });
+
+      // Chart 2: Utilization % vs 30% & 10% Benchmarks
+      const ctx2 = document.getElementById('utilizationChart').getContext('2d');
+      utilizationChartInstance = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Utilization %',
+              data: utilData,
+              backgroundColor: utilData.map(u => u <= 10 ? '#10b981' : u <= 30 ? '#6366f1' : u <= 50 ? '#f59e0b' : '#f43f5e'),
+              borderRadius: 6,
+              order: 2
+            },
+            {
+              label: '30% Cap',
+              data: labels.map(() => 30),
+              type: 'line',
+              borderColor: '#f59e0b',
+              borderDash: [5, 5],
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: false,
+              order: 1
+            },
+            {
+              label: '10% Ideal',
+              data: labels.map(() => 10),
+              type: 'line',
+              borderColor: '#10b981',
+              borderDash: [3, 3],
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: false,
+              order: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: textColor, boxWidth: 12, font: { family: 'Inter', size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y}%`
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              suggestedMax: Math.max(40, ...utilData),
+              ticks: {
+                color: textColor,
+                font: { size: 11 },
+                callback: (val) => val + '%'
+              },
+              grid: { color: gridColor }
+            }
+          }
+        }
+      });
+    }
+
+    function renderAll() {
+      renderSummary();
+      renderCardsList();
+      if (currentTab === 'insights') {
+        renderCharts();
+      }
+    }
+
+    /* ==========================================================================
+       5. NAVIGATION, SORTING & THEME TOGGLING
+       ========================================================================== */
+    function switchTab(tab) {
+      currentTab = tab;
+      const viewCards = document.getElementById('view-cards');
+      const viewInsights = document.getElementById('view-insights');
+      const tabCards = document.getElementById('tab-cards');
+      const tabInsights = document.getElementById('tab-insights');
+      const sortControls = document.getElementById('sort-controls');
+
+      const activeClasses = ['bg-white', 'dark:bg-slate-800', 'text-slate-900', 'dark:text-white', 'shadow-sm'];
+      const inactiveClasses = ['text-slate-600', 'dark:text-slate-400'];
+
+      if (tab === 'cards') {
+        viewCards.classList.remove('hidden');
+        viewInsights.classList.add('hidden');
+        sortControls.classList.remove('hidden');
+        tabCards.classList.add(...activeClasses);
+        tabCards.classList.remove(...inactiveClasses);
+        tabInsights.classList.remove(...activeClasses);
+        tabInsights.classList.add(...inactiveClasses);
+      } else {
+        viewCards.classList.add('hidden');
+        viewInsights.classList.remove('hidden');
+        sortControls.classList.add('hidden');
+        tabInsights.classList.add(...activeClasses);
+        tabInsights.classList.remove(...inactiveClasses);
+        tabCards.classList.remove(...activeClasses);
+        tabCards.classList.add(...inactiveClasses);
+        renderCharts();
+      }
+    }
+
+    function handleSortChange(val) {
+      currentSort = val;
+      localStorage.setItem(SORT_KEY, val);
+      renderCardsList();
+    }
+
+    function initTheme() {
+      const saved = localStorage.getItem(THEME_KEY);
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const shouldBeDark = saved ? saved === 'dark' : prefersDark;
+      applyTheme(shouldBeDark);
+    }
+
+    function applyTheme(isDark) {
+      document.documentElement.classList.toggle('dark', isDark);
+      document.getElementById('meta-theme-color').setAttribute('content', isDark ? '#020617' : '#ffffff');
+      if (currentTab === 'insights') {
+        renderCharts();
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = !document.documentElement.classList.contains('dark');
+      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      applyTheme(isDark);
+    }
+
+    /* ==========================================================================
+       6. ADD / EDIT / QUICK UPDATE / DELETE MODALS
+       ========================================================================== */
+    function renderColorPicker(selectedKey) {
+      const container = document.getElementById('color-picker-grid');
+      document.getElementById('field-color').value = selectedKey;
+      container.innerHTML = Object.entries(CARD_THEMES).map(([key, theme]) => {
+        const isSelected = key === selectedKey;
+        return `
+          <button type="button" onclick="renderColorPicker('${key}')" title="${theme.name}"
+            class="h-10 rounded-xl ${theme.bar} flex items-center justify-center text-white transition transform ${isSelected ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900 scale-105' : 'opacity-80 hover:opacity-100'}">
+            ${isSelected ? '<i data-lucide="check" class="w-4 h-4"></i>' : ''}
+          </button>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function openCardModal(cardId = null) {
+      const modal = document.getElementById('card-modal');
+      const titleEl = document.getElementById('card-modal-title');
+      const deleteBtn = document.getElementById('btn-delete-card');
+
+      if (cardId) {
+        const card = cards.find(c => c.id === cardId);
+        if (!card) return;
+        titleEl.textContent = 'Edit Credit Card';
+        document.getElementById('field-id').value = card.id;
+        document.getElementById('field-nickname').value = card.nickname;
+        document.getElementById('field-last4').value = card.last4 || '';
+        document.getElementById('field-current-balance').value = card.currentBalance;
+        document.getElementById('field-statement-balance').value = card.statementBalance;
+        document.getElementById('field-credit-limit').value = card.creditLimit;
+        document.getElementById('field-due-date').value = card.dueDate || '';
+        document.getElementById('field-closing-date').value = card.closingDate || '';
+        renderColorPicker(card.color || 'indigo');
+        deleteBtn.classList.remove('hidden');
+      } else {
+        titleEl.textContent = 'Add Credit Card';
+        document.getElementById('card-form').reset();
+        document.getElementById('field-id').value = '';
+        document.getElementById('field-due-date').value = getRelativeDateISO(14);
+        renderColorPicker('indigo');
+        deleteBtn.classList.add('hidden');
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeCardModal() {
+      document.getElementById('card-modal').classList.add('hidden');
+    }
+
+    function saveCardForm(event) {
+      event.preventDefault();
+      const id = document.getElementById('field-id').value;
+      const nickname = document.getElementById('field-nickname').value.trim();
+      const last4 = document.getElementById('field-last4').value.replace(/\D/g, '').slice(0, 4);
+      const color = document.getElementById('field-color').value || 'indigo';
+      const currentBalance = Math.max(0, parseFloat(document.getElementById('field-current-balance').value) || 0);
+      const statementBalance = Math.max(0, parseFloat(document.getElementById('field-statement-balance').value) || 0);
+      const creditLimit = Math.max(1, parseFloat(document.getElementById('field-credit-limit').value) || 1);
+      const dueDate = document.getElementById('field-due-date').value;
+      const closingDate = document.getElementById('field-closing-date').value;
+
+      if (!nickname || !dueDate) {
+        showToast('Please fill in the card nickname and due date.', 'error');
+        return;
+      }
+
+      if (id) {
+        const idx = cards.findIndex(c => c.id === id);
+        if (idx !== -1) {
+          cards[idx] = { ...cards[idx], nickname, last4, color, currentBalance, statementBalance, creditLimit, dueDate, closingDate };
+          showToast(`Updated ${nickname}`);
+        }
+      } else {
+        const newCard = {
+          id: 'card-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          nickname,
+          last4,
+          color,
+          currentBalance,
+          statementBalance,
+          creditLimit,
+          dueDate,
+          closingDate
+        };
+        cards.push(newCard);
+        showToast(`Added ${nickname}`);
+      }
+
+      saveState();
+      closeCardModal();
+      renderAll();
+    }
+
+    /* Quick Update Modal */
+    function openQuickModal(cardId) {
+      const card = cards.find(c => c.id === cardId);
+      if (!card) return;
+      document.getElementById('quick-field-id').value = card.id;
+      document.getElementById('quick-modal-title').textContent = card.nickname + (card.last4 ? ` (••${card.last4})` : '');
+      document.getElementById('quick-current-balance').value = card.currentBalance;
+      document.getElementById('quick-statement-balance').value = card.statementBalance;
+      document.getElementById('quick-due-date').value = card.dueDate;
+      document.getElementById('quick-modal').classList.remove('hidden');
+    }
+
+    function closeQuickModal() {
+      document.getElementById('quick-modal').classList.add('hidden');
+    }
+
+    function bumpDueDateOneMonth() {
+      const input = document.getElementById('quick-due-date');
+      const current = parseLocalDate(input.value) || new Date();
+      current.setMonth(current.getMonth() + 1);
+      const y = current.getFullYear();
+      const m = String(current.getMonth() + 1).padStart(2, '0');
+      const d = String(current.getDate()).padStart(2, '0');
+      input.value = `${y}-${m}-${d}`;
+    }
+
+    function saveQuickUpdate(event) {
+      event.preventDefault();
+      const id = document.getElementById('quick-field-id').value;
+      const idx = cards.findIndex(c => c.id === id);
+      if (idx === -1) return;
+
+      cards[idx].currentBalance = Math.max(0, parseFloat(document.getElementById('quick-current-balance').value) || 0);
+      cards[idx].statementBalance = Math.max(0, parseFloat(document.getElementById('quick-statement-balance').value) || 0);
+      cards[idx].dueDate = document.getElementById('quick-due-date').value;
+
+      saveState();
+      closeQuickModal();
+      renderAll();
+      showToast(`Balances updated for ${cards[idx].nickname}`);
+    }
+
+    /* Delete Confirmation Modal */
+    function requestDeleteCard() {
+      const id = document.getElementById('field-id').value;
+      const card = cards.find(c => c.id === id);
+      if (!card) return;
+      pendingDeleteId = id;
+      document.getElementById('confirm-modal-text').textContent = `Are you sure you want to remove "${card.nickname}"?`;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      pendingDeleteId = null;
+      document.getElementById('confirm-modal').classList.add('hidden');
+    }
+
+    function executeDeleteCard() {
+      if (!pendingDeleteId) return;
+      const target = cards.find(c => c.id === pendingDeleteId);
+      cards = cards.filter(c => c.id !== pendingDeleteId);
+      saveState();
+      closeConfirmModal();
+      closeCardModal();
+      renderAll();
+      if (target) showToast(`Removed ${target.nickname}`);
+    }
+
+    /* ==========================================================================
+       7. JSON EXPORT / IMPORT & RESET
+       ========================================================================== */
+    function openDataModal() {
+      resetConfirmStep = false;
+      const btn = document.getElementById('btn-reset-all');
+      btn.textContent = 'Reset All Data';
+      document.getElementById('data-modal').classList.remove('hidden');
+    }
+
+    function closeDataModal() {
+      document.getElementById('data-modal').classList.add('hidden');
+    }
+
+    function exportJsonBackup() {
+      const payload = {
+        app: 'CardPulse',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        cards
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `cardpulse-backup-${dateStamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('JSON backup downloaded');
+    }
+
+    function importJsonBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const importedCards = Array.isArray(parsed) ? parsed : parsed.cards;
+
+          if (!Array.isArray(importedCards)) {
+            throw new Error('Invalid backup format');
+          }
+
+          // Sanitize imported records
+          cards = importedCards.map((item, idx) => ({
+            id: item.id || `imported-${Date.now()}-${idx}`,
+            nickname: String(item.nickname || 'Unnamed Card').slice(0, 36),
+            last4: String(item.last4 || '').replace(/\D/g, '').slice(0, 4),
+            color: CARD_THEMES[item.color] ? item.color : 'indigo',
+            currentBalance: Math.max(0, Number(item.currentBalance) || 0),
+            statementBalance: Math.max(0, Number(item.statementBalance) || 0),
+            creditLimit: Math.max(1, Number(item.creditLimit) || 1000),
+            dueDate: item.dueDate || getRelativeDateISO(15),
+            closingDate: item.closingDate || ''
+          }));
+
+          isSampleData = false;
+          saveState();
+          renderAll();
+          closeDataModal();
+          showToast(`Imported ${cards.length} ${cards.length === 1 ? 'card' : 'cards'} successfully`);
+        } catch (err) {
+          showToast('Invalid JSON backup file.', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function handleResetAllClick() {
+      const btn = document.getElementById('btn-reset-all');
+      if (!resetConfirmStep) {
+        resetConfirmStep = true;
+        btn.textContent = 'Tap again to confirm erase';
+        return;
+      }
+      cards = [];
+      isSampleData = false;
+      saveState();
+      renderAll();
+      closeDataModal();
+      showToast('All card data erased');
+    }
+
+    /* ==========================================================================
+       8. TOAST NOTIFICATIONS
+       ========================================================================== */
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgClass = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900';
+
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 animate-slide-up ${bgClass}`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => toast.remove(), 220);
+      }, 2800);
+    }
+
+    /* ==========================================================================
+       9. PWA MANIFEST, SERVICE WORKER & OFFLINE STATUS
+       ========================================================================== */
+    function setupPwaCapabilities() {
+      // 1. Dynamically attach Web App Manifest via Blob URL
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#4f46e5"/><rect x="88" y="144" width="336" height="224" rx="28" fill="none" stroke="#ffffff" stroke-width="28"/><line x1="88" y1="216" x2="424" y2="216" stroke="#ffffff" stroke-width="28"/><rect x="136" y="284" width="96" height="28" rx="14" fill="#a5b4fc"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+
+        const manifest = {
+          name: 'CardPulse — Credit Card Tracker',
+          short_name: 'CardPulse',
+          description: 'Offline-first personal credit card balance, statement, and due date tracker.',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#0f172a',
+          theme_color: '#4f46e5',
+          icons: [
+            { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+            { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+          ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(manifestLink);
+      } catch (e) {
+        // Safe fallback in restricted iframe environments
+      }
+
+      // 2. Register inline Service Worker when supported (gracefully skips in sandboxed iframes)
+      if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+        const swCode = `
+          const CACHE_NAME = 'cardpulse-cache-v1';
+          self.addEventListener('install', (event) => {
+            self.skipWaiting();
+          });
+          self.addEventListener('activate', (event) => {
+            event.waitUntil(clients.claim());
+          });
+          self.addEventListener('fetch', (event) => {
+            if (event.request.method !== 'GET') return;
+            event.respondWith(
+              caches.match(event.request).then((cached) => {
+                const networkFetch = fetch(event.request).then((response) => {
+                  if (response && response.status === 200) {
+                    const clone = response.clone();
+                    caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+                  }
+                  return response;
+                }).catch(() => cached);
+                return cached || networkFetch;
+              })
+            );
+          });
+        `;
+        try {
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          const swUrl = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swUrl).catch(() => {
+            // Blob SW registration may be blocked by origin policy in single-file previews; fail silently
+          });
+        } catch (err) {
+          // Graceful fallback
+        }
+      }
+
+      // 3. Listen for Android/Chrome PWA Install Prompt
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const installBtn = document.getElementById('btn-install-pwa');
+        installBtn.classList.remove('hidden');
+        installBtn.classList.add('inline-flex');
+      });
+
+      // 4. Online / Offline status indicator
+      const updateOnlineStatus = () => {
+        const dot = document.getElementById('offline-indicator');
+        const label = document.getElementById('offline-label');
+        if (navigator.onLine) {
+          dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-emerald-500';
+          label.textContent = 'Local & Offline Ready';
+        } else {
+          dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-amber-500';
+          label.textContent = 'Offline Mode Active';
+        }
+      };
+      window.addEventListener('online', updateOnlineStatus);
+      window.addEventListener('offline', updateOnlineStatus);
+      updateOnlineStatus();
+    }
+
+    async function promptPwaInstall() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        document.getElementById('btn-install-pwa').classList.add('hidden');
+      }
+      deferredInstallPrompt = null;
+    }
+
+    /* ==========================================================================
+       10. BOOTSTRAP APP
+       ========================================================================== */
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      loadState();
+      renderAll();
+      setupPwaCapabilities();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
